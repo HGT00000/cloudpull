@@ -45,10 +45,18 @@ def tmp_path():
 class RangeServer:
     """内存中的文件服务器，支持 HEAD / GET / Range，可注入限流或故障。"""
 
-    def __init__(self, files: dict[str, bytes], *, support_range: bool = True, chunk_delay: float = 0.0):
+    def __init__(
+        self,
+        files: dict[str, bytes],
+        *,
+        support_range: bool = True,
+        chunk_delay: float = 0.0,
+        range_shift: int = 0,
+    ):
         self.files = files
         self.support_range = support_range
         self.chunk_delay = chunk_delay
+        self.range_shift = range_shift
         self.requests: list[tuple[str, str, str | None]] = []
         self.fail_next = 0
         outer = self
@@ -98,7 +106,8 @@ class RangeServer:
                         return
                     payload = data[start : end + 1]
                     self.send_response(206)
-                    self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+                    cr_start = start + outer.range_shift
+                    self.send_header("Content-Range", f"bytes {cr_start}-{end}/{len(data)}")
                 else:
                     payload = data
                     self.send_response(200)

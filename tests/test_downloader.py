@@ -13,11 +13,12 @@ from cloudpull.downloader import (
     MultiThreadDownloader,
     PART_SUFFIX,
     STATE_SUFFIX,
+    adaptive_chunk,
     file_digest,
     hash_file,
     split_segments,
 )
-from cloudpull.errors import HashMismatchError
+from cloudpull.errors import HashMismatchError, TransferError
 from cloudpull.ratelimit import RateLimiter
 
 from conftest import RangeServer, md5
@@ -151,3 +152,27 @@ def test_hash_file_multi(tmp_path: Path, payload: bytes):
     assert digests["md5"] == md5(payload)
     assert digests["sha256"] == hashlib.sha256(payload).hexdigest()
     assert file_digest(p, "sha1") == digests["sha1"]
+
+
+def test_adaptive_chunk_within_limit():
+    # 1 MiB / 64 KiB = 16 段，未超 64 上限 → 不调整
+    assert adaptive_chunk(1024 * 1024, 64 * 1024, 64) == 64 * 1024
+
+
+def test_adaptive_chunk_resizes_when_too_many_segments():
+    # 100 MiB / 64 KiB = 1600 段，超 16 上限 → 放大到 ceil(100MiB/16)
+    assert adaptive_chunk(100 * 1024 * 1024, 64 * 1024, 16) == (100 * 1024 * 1024 + 15) // 16
+
+
+def test_adaptive_chunk_guard_clauses():
+    assert adaptive_chunk(0, 64 * 1024, 16) == 64 * 1024
+    assert adaptive_chunk(1024 * 1024, 64 * 1024, 0) == 64 * 1024
+    assert adaptive_chunk(1024 * 1024, 0, 16) == 0
+
+
+def test_content_range_mismatch_raises(tmp_path: Path, payload: bytes):
+    # 服务器返回错误的 Content-Range 起始值，应拒绝而不是写入错位数据
+    with RangeServer({"c.bin": payload}, range_shift=1) as srv:
+        dl = MultiThreadDownloader(threads=1, chunk_size=64 * 1024, retries=0)
+        with pytest.raises(TransferError):
+            dl.download(srv.url("c.bin"), tmp_path / "c.bin")

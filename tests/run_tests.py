@@ -90,10 +90,11 @@ sys.modules["pytest"] = stub
 
 import conftest  # noqa: E402  提供 RangeServer 等夹具
 import test_downloader  # noqa: E402
+import test_httpxutil  # noqa: E402
 import test_manager  # noqa: E402
 import test_providers  # noqa: E402
 
-MODULES = [test_downloader, test_providers, test_manager]
+MODULES = [test_downloader, test_httpxutil, test_providers, test_manager]
 
 
 def _fixtures() -> dict:

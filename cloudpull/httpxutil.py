@@ -8,6 +8,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from email.utils import parsedate_to_datetime
 from http.client import HTTPException
 from typing import Iterable, Mapping
 
@@ -59,7 +60,7 @@ def request(
             if exc.code == 404:
                 raise NotFoundError(f"资源不存在（404）：{url}", status=404, body=text) from exc
             if exc.code in _RETRY_STATUS and attempt <= retries:
-                time.sleep(_backoff(attempt))
+                time.sleep(retry_after(exc.headers, _backoff(attempt)))
                 continue
             if exc.code == 429:
                 raise RateLimited(f"被限流（429）：{text[:200]}", status=429, body=text) from exc
@@ -73,6 +74,31 @@ def request(
 
 def _backoff(attempt: int) -> float:
     return min(8.0, 0.5 * (2 ** (attempt - 1))) + random.uniform(0, 0.25)
+
+
+def retry_after(headers, fallback: float) -> float:
+    """从响应头解析 ``Retry-After``（秒数或 HTTP 日期），解析失败返回 ``fallback``。
+
+    参考 requests/httpx 对 429/503 的退避策略：优先尊重服务端给的等待时长。
+    """
+    if not headers:
+        return fallback
+    raw = headers.get("Retry-After")
+    if raw is None:
+        return fallback
+    raw = str(raw).strip()
+    if raw.isdigit():
+        try:
+            return max(0.0, float(raw))
+        except ValueError:
+            return fallback
+    try:
+        dt = parsedate_to_datetime(raw)
+    except (ValueError, TypeError, OverflowError):
+        return fallback
+    if dt is None:
+        return fallback
+    return max(0.0, dt.timestamp() - time.time())
 
 
 def request_json(

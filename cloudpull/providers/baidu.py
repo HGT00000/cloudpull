@@ -28,6 +28,8 @@ from .base import BaseProvider, register_provider
 
 DEFAULT_BASE = "https://pan.baidu.com"
 DOWNLOAD_UA = "pan.baidu.com"
+# dlink 下载时既校验 UA 也校验 Referer（参考 BaiduPCS-Go 的下载请求头）
+DOWNLOAD_HEADERS = {"User-Agent": DOWNLOAD_UA, "Referer": "https://pan.baidu.com/"}
 
 
 def _parse_token(raw: str) -> str:
@@ -117,7 +119,7 @@ class BaiduProvider(BaseProvider):
                 if dlink and not is_dir:
                     self._direct_links[str(item.get("fs_id"))] = (
                         dlink,
-                        {"User-Agent": DOWNLOAD_UA},
+                        dict(DOWNLOAD_HEADERS),
                     )
             entries.extend(batch)
             if not items or len(items) < 1000:
@@ -152,7 +154,7 @@ class BaiduProvider(BaseProvider):
             meta = self._metas(fs_id)
             url = meta.get("dlink") or meta.get("dlink_https") or ""
             md5 = (meta.get("md5") or md5).lower()
-            headers = {"User-Agent": DOWNLOAD_UA}
+            headers = dict(DOWNLOAD_HEADERS)
             if url:
                 self._direct_links[fs_id] = (url, headers)
         if not url:

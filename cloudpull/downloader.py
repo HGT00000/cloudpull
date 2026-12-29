@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Callable
 
 from .errors import HashMismatchError, NotFoundError, TransferError
+from .httpxutil import retry_after
 from .ratelimit import RateLimiter
 
 PART_SUFFIX = ".cppart"
@@ -103,6 +104,21 @@ def split_segments(total: int, chunk_size: int) -> list[Segment]:
     return segs
 
 
+def adaptive_chunk(total: int, chunk_size: int, max_segments: int) -> int:
+    """按文件大小自适应分片大小，使分片数不超过 ``max_segments``。
+
+    参考 aria2 的 ``--min-split-size`` / ``--max-connection-per-server`` 行为：
+    分片数 = ceil(total / chunk_size)，超限则放大 chunk 至 ceil(total / max_segments)，
+    且不低于调用方显式给出的 ``chunk_size``（作为下限，避免并发/状态文件失控）。
+    """
+    if total <= 0 or max_segments <= 0 or chunk_size <= 0:
+        return chunk_size
+    segments = (total + chunk_size - 1) // chunk_size
+    if segments <= max_segments:
+        return chunk_size
+    return max(chunk_size, (total + max_segments - 1) // max_segments)
+
+
 def file_digest(path: Path, algo: str) -> str:
     h = hashlib.new(algo)
     with open(path, "rb") as fh:
@@ -160,6 +176,7 @@ class MultiThreadDownloader:
         *,
         threads: int = 8,
         chunk_size: int = 8 * 1024 * 1024,
+        max_segments: int = 64,
         retries: int = 3,
         timeout: float = 30.0,
         limiter: RateLimiter | None = None,
@@ -170,6 +187,7 @@ class MultiThreadDownloader:
             raise ValueError("chunk_size 必须为正数")
         self.threads = threads
         self.chunk_size = chunk_size
+        self.max_segments = max(0, max_segments)
         self.retries = max(0, retries)
         self.timeout = timeout
         self.limiter = limiter or RateLimiter(0)
@@ -189,6 +207,7 @@ class MultiThreadDownloader:
         expected_hash: HashSpec | None = None,
         threads: int | None = None,
         chunk_size: int | None = None,
+        max_segments: int | None = None,
         user_agent: str | None = None,
         on_progress: ProgressHook = None,
     ) -> TransferResult:
@@ -203,6 +222,10 @@ class MultiThreadDownloader:
 
         self._cancel.clear()
         total, range_ok = self._probe(url, hdrs, expected_size)
+
+        cap = self.max_segments if max_segments is None else max_segments
+        if cap and total > 0:
+            chunk = adaptive_chunk(total, chunk, cap)
 
         if range_ok and total > 0:
             segments = self._load_or_create_state(state_path, part_path, url, total, chunk)
@@ -261,7 +284,7 @@ class MultiThreadDownloader:
                 if exc.code in (405, 501, 403, 400):
                     return self._probe_range(url, headers, expected_size)
                 if attempt <= self.retries and exc.code in (408, 429, 500, 502, 503, 504):
-                    time.sleep(_backoff(attempt))
+                    time.sleep(retry_after(exc.headers, _backoff(attempt)))
                     continue
                 raise TransferError(f"探测文件失败：HTTP {exc.code}") from exc
             except (urllib.error.URLError, OSError) as exc:
@@ -424,6 +447,9 @@ class MultiThreadDownloader:
                 with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                     if resp.status != 206:
                         raise TransferError(f"服务器未返回分片（HTTP {resp.status}）")
+                    cr = resp.headers.get("Content-Range", "")
+                    if cr and not cr.startswith(f"bytes {start}-"):
+                        raise TransferError(f"服务器返回范围不符：期望 {start}-{seg.end}，实际 {cr}")
                     while not seg.finished:
                         if stop.is_set() or self._cancel.is_set():
                             return
@@ -450,7 +476,7 @@ class MultiThreadDownloader:
                 if attempt > self.retries:
                     raise TransferError(f"分片请求失败（HTTP {exc.code}）") from exc
                 stop.wait(0.05)
-                time.sleep(_backoff(attempt))
+                time.sleep(retry_after(exc.headers, _backoff(attempt)))
             except TransferError:
                 if attempt > self.retries:
                     raise
