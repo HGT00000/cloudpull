@@ -1,0 +1,47 @@
+# cloudpull 配置示例：复制为 config.toml 后按需修改
+# 所有键均可用环境变量覆盖（优先级更高），命名规则 CLOUDPULL_<大写下划线>
+
+[app]
+download_dir = "./downloads"      # 默认下载目录（相对路径以配置文件所在目录为基准）
+state_dir = "./.cloudpull"        # 任务数据库与断点续传状态
+concurrency = 8                   # 单文件默认并发分片线程数
+global_speed_limit = 0            # 全局限速（字节/秒），0 表示不限
+retries = 3                       # 单个任务失败后的重试次数（指数退避）
+timeout = 30                      # 单个请求超时（秒）
+chunk_size = 8388608              # 分片大小（字节），默认 8 MiB
+verify_hashes = true              # 下载完成 / 同步时校验网盘提供的 md5/sha1
+web_host = "127.0.0.1"
+web_port = 8765
+
+# ---------------------------------------------------------------- 夸克网盘
+# 浏览器登录 pan.quark.cn 后，F12 → 网络 → 任选请求 → 复制完整的 Cookie 请求头
+[providers.quark]
+cookie = ""                       # 或环境变量 CLOUDPULL_QUARK_COOKIE
+concurrency = 8
+speed_limit = 0
+# user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ..."
+# 如夸克接口路径有变动，可在此覆盖：
+# base_url = "https://drive.quark.cn"
+# list_path = "/1/clouddrive/file/sort"
+# info_path = "/1/clouddrive/file/info/path"
+# download_path = "/1/clouddrive/file/download"
+
+# ---------------------------------------------------------------- 百度网盘
+# 需在百度网盘开放平台（https://pan.baidu.com/union）创建应用并完成 OAuth 授权，
+# 将拿到的 access_token 填入下面（或环境变量 CLOUDPULL_BAIDU_COOKIE=access_token=xxx）
+[providers.baidu]
+access_token = ""
+concurrency = 4                   # 百度对并发较敏感，建议 2~4
+speed_limit = 0
+# 百度直链下载时必须伪装为 pan.baidu.com 的 UA（已在代码中固定）
+
+# ---------------------------------------------------------------- WebDAV（可选）
+# 坚果云 / Nextcloud / 群晖 / InfiniCLOUD 等
+[providers.webdav]
+base_url = ""                     # 例如 "https://dav.jianguoyun.com/dav/"
+username = ""
+password = ""
+
+# ---------------------------------------------------------------- 本地目录（可选，用于测试/镜像）
+[providers.local]
+root = "./downloads"

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>cloudpull · 网盘多线程下载</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">☁️ cloudpull <span class="sub">网盘资源拉取 · 多线程 · 断点续传</span></div>
+    <div class="toolbar">
+      <span id="summary" class="summary">—</span>
+      <button id="btn-pause" class="ghost">暂停</button>
+      <button id="btn-retry" class="ghost">重试失败</button>
+      <label class="speed">限速
+        <select id="speed">
+          <option value="0">不限</option>
+          <option value="1048576">1 MB/s</option>
+          <option value="5242880">5 MB/s</option>
+          <option value="10485760">10 MB/s</option>
+          <option value="20971520">20 MB/s</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel browser">
+      <h2>浏览网盘</h2>
+      <div class="row">
+        <select id="provider"></select>
+        <input id="path" type="text" value="/" placeholder="远端路径，如 /视频/2024" />
+        <button id="btn-go">打开</button>
+      </div>
+      <div id="breadcrumb" class="breadcrumb"></div>
+      <div class="row small">
+        <input id="outdir" type="text" placeholder="本地输出目录（留空使用默认下载目录）" />
+        <label class="check"><input id="recursive" type="checkbox" /> 递归整目录</label>
+        <button id="btn-sync" class="ghost">同步当前目录</button>
+      </div>
+      <table id="files">
+        <thead><tr><th></th><th>名称</th><th class="num">大小</th><th>修改时间</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="hint">目录层点击进入；勾选「递归整目录」后点「下载」会展开整个目录树。</p>
+    </section>
+
+    <section class="panel queue">
+      <h2>下载队列</h2>
+      <div id="counts" class="counts"></div>
+      <div id="tasks" class="tasks"></div>
+    </section>
+  </main>
+
+  <footer>
+    直链下载：<input id="url" type="text" placeholder="https://…" />
+    <input id="url-out" type="text" placeholder="保存到（含文件名）" />
+    <button id="btn-url" class="ghost">加入队列</button>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
