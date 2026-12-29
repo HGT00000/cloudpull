@@ -75,10 +75,10 @@ class WebDAVProvider(BaseProvider):
             is_dir = prop.find(f"{_NS}resourcetype/{_NS}collection") is not None
             name = p.rsplit("/", 1)[-1]
             size_text = prop.findtext(f"{_NS}getcontentlength") or "0"
-            rel = p[len(request_path):] if request_path else p
+            rel = p[len(request_path):].lstrip("/") if request_path else p.lstrip("/")
             if request_path and not p.startswith(request_path):
                 # 部分服务端返回非本目录条目，使用 href 末段
-                rel = "/" + name
+                rel = name
             entries.append(
                 RemoteEntry(
                     path="/" + rel,

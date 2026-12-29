@@ -136,6 +136,51 @@ def _rmtree_force(path: Path) -> None:
     shutil.rmtree(path, onerror=onerror)
 
 
+def _expand_cases(param: tuple | None) -> list[tuple[str | None, dict]]:
+    """把 pytest.mark.parametrize 记录展开为 (标签, 参数映射) 列表。"""
+    if not param:
+        return [(None, {})]
+    names = [n.strip() for n in param[0].split(",")]
+    cases: list[tuple[str | None, dict]] = []
+    for value in param[1]:
+        if len(names) == 1:
+            cases.append((repr(value), {names[0]: value}))
+        else:
+            cases.append((repr(value), dict(zip(names, value))))
+    return cases
+
+
+class _MonkeyPatch:
+    """pytest monkeypatch 的最小子集：setattr / setenv，测试结束后 undo。"""
+
+    def __init__(self) -> None:
+        self._attrs: list[tuple[object, str, object]] = []
+        self._envs: list[tuple[str, str | None]] = []
+
+    def setattr(self, target: object, name: str, value: object, raising: bool = True) -> None:
+        old = getattr(target, name)
+        setattr(target, name, value)
+        self._attrs.append((target, name, old))
+
+    def setenv(self, name: str, value: str, prepend: str | None = None) -> None:
+        old = os.environ.get(name)
+        if prepend and old:
+            value = prepend + old
+        os.environ[name] = value
+        self._envs.append((name, old))
+
+    def undo(self) -> None:
+        for target, name, old in reversed(self._attrs):
+            setattr(target, name, old)
+        for name, old in reversed(self._envs):
+            if old is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = old
+        self._attrs.clear()
+        self._envs.clear()
+
+
 def main() -> int:
     fixtures = _fixtures()
     passed = failed = 0
@@ -145,16 +190,21 @@ def main() -> int:
             if not (name.startswith("test_") and callable(fn) and not isinstance(fn, _FixtureMarker)):
                 continue
             param = getattr(fn, "__params__", None)
-            cases = [(None, {param[0]: v}) for v in param[1]] if param else [(None, {})]
+            cases = _expand_cases(param)
             for extra_label, extra in cases:
                 label = f"{mod.__name__}.{name}" + (f"[{extra_label!r}]" if extra_label is not None else "")
                 tmpdir = _tmpdir()
+                monkey = _MonkeyPatch()
                 try:
-                    kwargs = {"tmp_path": tmpdir}
+                    kwargs: dict[str, object] = {}
                     for pname in inspect.signature(fn).parameters:
-                        if pname in kwargs or pname in extra:
+                        if pname in extra:
                             continue
-                        if pname in fixtures:
+                        if pname == "tmp_path":
+                            kwargs[pname] = tmpdir
+                        elif pname == "monkeypatch":
+                            kwargs[pname] = monkey
+                        elif pname in fixtures:
                             kwargs[pname] = fixtures[pname]()
                     kwargs.update(extra)
                     fn(**kwargs)
@@ -167,6 +217,7 @@ def main() -> int:
                     failures.append((label, traceback.format_exc()))
                     print(f"  FAIL  {label}")
                 finally:
+                    monkey.undo()
                     _rmtree_force(tmpdir)
     if failures:
         print("\n" + "=" * 70)

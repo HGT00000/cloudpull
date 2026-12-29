@@ -10,6 +10,8 @@ cp cloudpull/cloudpull/config.example.toml config.toml   # 或 cloudpull init
 cloudpull web                       # 打开 http://127.0.0.1:8765
 ```
 
+> 📖 完整使用说明（安装 / 命令 / 配置 / 网盘接入 / 工作流 / 故障排查）见 **[docs/quickstart.md](./docs/quickstart.md)**。
+
 ## ✨ 功能
 
 | 能力 | 说明 |

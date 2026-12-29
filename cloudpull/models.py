@@ -6,6 +6,8 @@ import posixpath
 from dataclasses import dataclass, field
 from typing import Any, Iterator
 
+from .errors import ProviderError
+
 
 @dataclass(frozen=True)
 class RemoteEntry:
@@ -43,6 +45,16 @@ def normalize_remote_path(path: str) -> str:
     path = path.replace("\\", "/")
     if not path.startswith("/"):
         path = "/" + path
+    depth = 0
+    for part in path.split("/"):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if depth == 0:
+                raise ProviderError(f"路径越界：{path}")
+            depth -= 1
+        else:
+            depth += 1
     path = posixpath.normpath(path)
     return "/" if path in ("", "/") else path
 

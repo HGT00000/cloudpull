@@ -140,7 +140,7 @@ def test_plan_sync_hash_mismatch_when_size_equal(tmp_path: Path):
 
     fake = [RemoteEntry("/f.txt", "f.txt", False, 4,
                         extra={"md5": hashlib.md5(b"abcd").hexdigest()})]
-    p.list_dir = lambda path: fake if path == "/" else []
+    p._list = lambda path: fake if path == "/" else []
     plan = plan_sync(p, "/", local, verify_hashes=True)
     assert [a.reason for a in plan.actions] == ["hash_mismatch"]
 

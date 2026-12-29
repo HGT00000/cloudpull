@@ -97,7 +97,7 @@ def test_resume_from_state_reuses_finished_segments(tmp_path: Path, payload: byt
 
 def test_resume_after_failure_then_retry(tmp_path: Path, payload: bytes):
     with RangeServer({"r.bin": payload}) as srv:
-        srv.fail_next = 100  # 让所有请求先失败几次
+        srv.fail_next = 4  # 前 4 次请求失败，验证重试后能成功
         dl = MultiThreadDownloader(threads=2, chunk_size=256 * 1024, retries=4)
         res = dl.download(srv.url("r.bin"), tmp_path / "r.bin")
     assert res.size == len(payload)

@@ -12,7 +12,7 @@ class RateLimiter:
     def __init__(self, rate: int = 0, burst: int | None = None) -> None:
         self.rate = max(0, int(rate or 0))
         self.burst = int(burst or max(self.rate, 1))
-        self._tokens = float(self.burst)
+        self._tokens = 0.0
         self._last = time.monotonic()
         self._lock = threading.Lock()
 
@@ -31,8 +31,8 @@ class RateLimiter:
             if take > 0:
                 remaining -= take
             else:
-                wait = (1.0 - self._tokens) / self.rate if self._tokens < 1 else 0.0
-                time.sleep(min(max(wait, 0.001), 0.25))
+                wait = max((remaining - self._tokens) / self.rate, 0.001)
+                time.sleep(min(wait, 0.25))
 
     def update_rate(self, rate: int) -> None:
         with self._lock:
